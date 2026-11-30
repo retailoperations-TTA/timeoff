@@ -492,6 +492,16 @@ firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 const STORE_KEY = 'tta-timeoff-v2'; // v2: adds startTime/endTime/isPartial fields
 
+// Former employees: hidden everywhere on the calendar (their records stay in Firebase).
+// To hide someone else, add their name exactly as it appears in When I Work.
+const FORMER_EMPLOYEES = [
+  'Kathy Park', 'Liv Richins', 'Micaela Lamas', 'Michael Wu', 'Nick Shaffer',
+  'Paul Solis', 'Tamika Wildman', 'Thomas Foushee', 'Xavier Lodge',
+];
+const normName = n => String(n || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const FORMER_SET = new Set(FORMER_EMPLOYEES.map(normName));
+const visibleRecords = () => allRecords.filter(r => !FORMER_SET.has(normName(r.name)));
+
 let allRecords = [];
 let sourceFiles = [];
 let lastSync = null; // set by the When I Work auto-sync
@@ -607,7 +617,7 @@ function loadFromFirebase() {
     showControls();
     render();
     setFirebaseStatus('ok');
-    showToast('Loaded ' + allRecords.length + ' requests ✓');
+    showToast('Loaded ' + visibleRecords().length + ' requests ✓');
   }).catch(err => { setFirebaseStatus('error'); showToast('Load failed: ' + err.message); });
 }
 
@@ -783,11 +793,12 @@ function rebuildFilters() {
   // Reset color map to stay consistent across reloads
   nameColorMap = {};
   colorIdx = 0;
-  const sortedNames = [...new Set(allRecords.map(r => r.name))].sort();
+  const shown = visibleRecords();
+  const sortedNames = [...new Set(shown.map(r => r.name))].sort();
   sortedNames.forEach(n => getColor(n)); // pre-assign in sorted order
 
   const names = sortedNames;
-  const types = [...new Set(allRecords.map(r => r.type))].sort();
+  const types = [...new Set(shown.map(r => r.type))].sort();
 
   const ns = document.getElementById('filterName');
   const cur = ns.value;
@@ -814,17 +825,18 @@ function rebuildFilters() {
 function getFiltered() {
   const name = document.getElementById('filterName').value;
   const type = document.getElementById('filterType').value;
-  return allRecords.filter(r => (!name || r.name === name) && (!type || r.type === type));
+  return visibleRecords().filter(r => (!name || r.name === name) && (!type || r.type === type));
 }
 
 function updateSummaryBar() {
   const bar = document.getElementById('summaryBar');
+  const shown = visibleRecords();
   if (!allRecords.length) { bar.style.display = 'none'; return; }
   bar.style.display = 'flex';
-  const names = new Set(allRecords.map(r => r.name)).size;
-  const totalHrs = allRecords.reduce((s, r) => s + r.paidHrs + r.unpaidHrs, 0);
+  const names = new Set(shown.map(r => r.name)).size;
+  const totalHrs = shown.reduce((s, r) => s + r.paidHrs + r.unpaidHrs, 0);
   bar.innerHTML =
-    '<div class="stat"><span class="stat-val">' + allRecords.length + '</span><span class="stat-label">Approved Requests</span></div>' +
+    '<div class="stat"><span class="stat-val">' + shown.length + '</span><span class="stat-label">Approved Requests</span></div>' +
     '<div class="stat"><span class="stat-val">' + names + '</span><span class="stat-label">Employees</span></div>' +
     '<div class="stat"><span class="stat-val">' + totalHrs.toLocaleString() + '</span><span class="stat-label">Total Hours Off</span></div>' +
     '<div class="stat"><span class="stat-val">' + sourceFiles.length + '</span><span class="stat-label">Report' + (sourceFiles.length !== 1 ? 's' : '') + ' Loaded</span></div>';
